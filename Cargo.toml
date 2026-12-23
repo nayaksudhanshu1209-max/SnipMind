@@ -1,0 +1,48 @@
+[package]
+name = "snipmind"
+version = "0.1.0"
+edition = "2024"
+description = "Ultra-lightweight native Windows snip + local math OCR + OpenAI-compatible AI assistant"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+# Blocking HTTP/HTTPS client using Windows Schannel (native-tls) — no async runtime bloat
+ureq = { version = "3.6", default-features = false, features = ["native-tls", "json"] }
+
+# ONNX Runtime loaded dynamically ONLY inside the short-lived `--ocr` worker process
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["load-dynamic", "std"] }
+
+# Native Win32 + Direct2D + DirectWrite bindings
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Com",
+    "Win32_System_Threading",
+    "Win32_System_SystemServices",
+] }
+
+[build-dependencies]
+# Embeds multi-resolution app icon (ID 1) and app.manifest cleanly into snipmind.exe on Windows
+winresource = "0.1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

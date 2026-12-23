@@ -1,0 +1,73 @@
+# SnipMind Configuration
+# Place this file next to snipmind.exe (it is auto-created on first run if missing).
+
+hotkey = "Ctrl+Alt+S"
+active_provider = "OpenAI"
+default_prompt = "Solve or explain clearly step-by-step."
+system_prompt = """You are a precise, concise tutor and technical assistant.
+Use clean Markdown formatting. Write inline equations with $...$ and display equations with $$...$$.
+For physics and chemistry, keep units, vectors, and reaction arrows clear. Be direct and accurate."""
+
+[ocr]
+models_dir = "models"
+ort_dll = "onnxruntime.dll"
+# Optional YOLOv8/11 Math Formula Detector (MFD). If omitted or missing, smart heuristic routing is used.
+mfd_model = "mfd.onnx"
+# PP-OCRv4 / PP-OCRv5 Mobile ONNX models for general prose, code, and tables
+text_det_model = "ppocr_det.onnx"
+text_rec_model = "ppocr_rec.onnx"
+text_dict = "ppocr_keys_en.txt"
+# Pix2Text MFR 1.5 ONNX models (supports KV-cached decoder_model_merged.onnx OR standard decoder_model.onnx)
+mfr_encoder = "mfr/encoder_model.onnx"
+mfr_decoder = "mfr/decoder_model_merged.onnx"
+mfr_tokenizer = "mfr/tokenizer.json"
+# CPU threads for the short-lived 1-2s OCR worker (0 = auto-detect up to 4 threads)
+threads = 0
+max_tokens = 384
+auto_invert_dark = true
+
+[ui]
+width = 620
+height = 680
+always_on_top = true
+font_size = 14.0
+
+[[providers]]
+name = "OpenAI"
+base_url = "https://api.openai.com/v1"
+api_key = "YOUR_OPENAI_API_KEY"
+model = "gpt-4o-mini"
+max_tokens = 2048
+temperature = 0.2
+
+[[providers]]
+name = "Groq"
+base_url = "https://api.groq.com/openai/v1"
+api_key = "YOUR_GROQ_API_KEY"
+model = "llama-3.3-70b-versatile"
+max_tokens = 2048
+temperature = 0.2
+
+[[providers]]
+name = "Gemini (OpenAI Compat)"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+api_key = "YOUR_GEMINI_API_KEY"
+model = "gemini-2.5-flash"
+max_tokens = 2048
+temperature = 0.2
+
+[[providers]]
+name = "OpenRouter"
+base_url = "https://openrouter.ai/api/v1"
+api_key = "YOUR_OPENROUTER_API_KEY"
+model = "deepseek/deepseek-chat"
+max_tokens = 2048
+temperature = 0.2
+
+[[providers]]
+name = "Ollama (Local)"
+base_url = "http://127.0.0.1:11434/v1"
+api_key = "ollama"
+model = "qwen2.5:7b"
+max_tokens = 2048
+temperature = 0.2
