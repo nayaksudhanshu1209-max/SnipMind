@@ -40,6 +40,8 @@ struct OverlayState {
     orig_bmp: HBITMAP,
     dim_dc: HDC,
     dim_bmp: HBITMAP,
+    buf_dc: HDC,
+    buf_bmp: HBITMAP,
     dragging: bool,
     start: POINT,
     current: POINT,
@@ -87,7 +89,7 @@ pub fn capture_snip_interactive() -> Option<SnipImage> {
         let byte_len = (vw as usize) * (vh as usize) * 4;
         let full_bgra = std::slice::from_raw_parts(bits_ptr as *const u8, byte_len).to_vec();
 
-        // Precompute darkened background bitmap once for tear-free 60fps overlay dragging
+        // Precompute darkened background bitmap once
         let dim_dc = CreateCompatibleDC(screen_dc);
         let dim_bmp = CreateCompatibleBitmap(screen_dc, vw, vh);
         let old_dim = SelectObject(dim_dc, HGDIOBJ(dim_bmp.0));
@@ -116,6 +118,12 @@ pub fn capture_snip_interactive() -> Option<SnipImage> {
         let _ = DeleteObject(HGDIOBJ(black_brush.0));
         let _ = DeleteObject(HGDIOBJ(black_bmp.0));
         let _ = DeleteDC(black_dc);
+
+        // Pre-allocate reusable double-buffer DC so mouse-drag painting allocates zero bitmaps per frame
+        let buf_dc = CreateCompatibleDC(screen_dc);
+        let buf_bmp = CreateCompatibleBitmap(screen_dc, vw, vh);
+        let old_buf = SelectObject(buf_dc, HGDIOBJ(buf_bmp.0));
+
         let _ = ReleaseDC(HWND::default(), screen_dc);
 
         *OVERLAY.lock().unwrap() = Some(OverlayState {
@@ -128,6 +136,8 @@ pub fn capture_snip_interactive() -> Option<SnipImage> {
             orig_bmp,
             dim_dc,
             dim_bmp,
+            buf_dc,
+            buf_bmp,
             dragging: false,
             start: POINT::default(),
             current: POINT::default(),
@@ -174,6 +184,10 @@ pub fn capture_snip_interactive() -> Option<SnipImage> {
         // Extract crop & clean up GDI resources immediately
         let mut guard = OVERLAY.lock().unwrap();
         let state = guard.take()?;
+
+        let _ = SelectObject(state.buf_dc, old_buf);
+        let _ = DeleteObject(HGDIOBJ(state.buf_bmp.0));
+        let _ = DeleteDC(state.buf_dc);
 
         let _ = SelectObject(state.orig_dc, old_orig);
         let _ = DeleteObject(HGDIOBJ(state.orig_bmp.0));
@@ -288,12 +302,9 @@ unsafe extern "system" fn overlay_wnd_proc(
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
                 if let Some(st) = OVERLAY.lock().unwrap().as_ref() {
-                    // Double-buffer paint to eliminate flicker
-                    let mem_dc = CreateCompatibleDC(hdc);
-                    let mem_bmp = CreateCompatibleBitmap(hdc, st.vw, st.vh);
-                    let old_mem = SelectObject(mem_dc, HGDIOBJ(mem_bmp.0));
+                    let mem_dc = st.buf_dc;
 
-                    // Draw dimmed desktop
+                    // Draw dimmed desktop into reusable backbuffer
                     let _ = BitBlt(mem_dc, 0, 0, st.vw, st.vh, st.dim_dc, 0, 0, SRCCOPY);
 
                     if st.dragging {
@@ -301,7 +312,6 @@ unsafe extern "system" fn overlay_wnd_proc(
                         let rw = rc.right - rc.left;
                         let rh = rc.bottom - rc.top;
                         if rw > 0 && rh > 0 {
-                            // Reveal crisp un-dimmed region inside selection
                             let _ = BitBlt(
                                 mem_dc,
                                 rc.left,
@@ -325,7 +335,6 @@ unsafe extern "system" fn overlay_wnd_proc(
                             let _ = SelectObject(mem_dc, old_pen);
                             let _ = DeleteObject(HGDIOBJ(pen.0));
 
-                            // Live W x H pixel badge
                             let badge_y = if rc.top > 28 { rc.top - 24 } else { rc.bottom + 6 };
                             let mut badge_rc = RECT {
                                 left: rc.left,
@@ -351,9 +360,6 @@ unsafe extern "system" fn overlay_wnd_proc(
                     }
 
                     let _ = BitBlt(hdc, 0, 0, st.vw, st.vh, mem_dc, 0, 0, SRCCOPY);
-                    let _ = SelectObject(mem_dc, old_mem);
-                    let _ = DeleteObject(HGDIOBJ(mem_bmp.0));
-                    let _ = DeleteDC(mem_dc);
                 }
                 let _ = EndPaint(hwnd, &ps);
                 LRESULT(0)
