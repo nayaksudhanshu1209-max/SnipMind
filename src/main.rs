@@ -14,9 +14,9 @@ use std::os::windows::ffi::OsStrExt;
 use std::process::Command;
 
 use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::{CreateMutexW, ReleaseMutex};
+use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
@@ -133,12 +133,12 @@ fn register_configured_hotkey(hwnd: HWND) {
 fn run_background_daemon() {
     unsafe {
         // Prevent duplicate background daemon instances
-        let mutex = CreateMutexW(None, true, w!("Local\\SnipMindDaemonSingleInstance"));
-        if let Ok(hmutex) = mutex {
+        let mutex = CreateMutexW(None, true, w!("Local\\SnipMindDaemonSingleInstance")).ok();
+        if let Some(hmutex) = mutex {
             if windows::Win32::Foundation::GetLastError()
                 == windows::Win32::Foundation::ERROR_ALREADY_EXISTS
             {
-                let _ = ReleaseMutex(hmutex);
+                let _ = CloseHandle(hmutex);
                 return;
             }
         }
@@ -181,6 +181,9 @@ fn run_background_daemon() {
         .unwrap_or_default();
 
         if hwnd.0.is_null() {
+            if let Some(hmutex) = mutex {
+                let _ = CloseHandle(hmutex);
+            }
             return;
         }
 
@@ -211,6 +214,9 @@ fn run_background_daemon() {
 
         let _ = UnregisterHotKey(hwnd, HOTKEY_ID);
         let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
+        if let Some(hmutex) = mutex {
+            let _ = CloseHandle(hmutex);
+        }
     }
 }
 
@@ -220,74 +226,78 @@ unsafe extern "system" fn daemon_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    match msg {
-        WM_HOTKEY => {
-            if wparam.0 as i32 == HOTKEY_ID {
-                spawn_self("--ui");
-            }
-            LRESULT(0)
-        }
-        WM_TRAY_ICON => {
-            let event = (lparam.0 & 0xFFFF) as u32;
-            if event == WM_LBUTTONDBLCLK {
-                spawn_self("--ui");
-            } else if event == WM_RBUTTONUP {
-                show_tray_menu(hwnd);
-            }
-            LRESULT(0)
-        }
-        WM_COMMAND => {
-            let id = wparam.0 & 0xFFFF;
-            match id {
-                ID_TRAY_SNIP => spawn_self("--ui"),
-                ID_TRAY_SETTINGS => spawn_self("--settings"),
-                ID_TRAY_OPEN_CONFIG => open_path_in_shell(&config::config_path()),
-                ID_TRAY_OPEN_MODELS => {
-                    let cfg = config::load_or_create();
-                    let dir = config::exe_dir().join(&cfg.ocr.models_dir);
-                    let _ = std::fs::create_dir_all(&dir);
-                    open_path_in_shell(&dir);
+    unsafe {
+        match msg {
+            WM_HOTKEY => {
+                if wparam.0 as i32 == HOTKEY_ID {
+                    spawn_self("--ui");
                 }
-                ID_TRAY_RELOAD_HOTKEY => register_configured_hotkey(hwnd),
-                ID_TRAY_EXIT => {
-                    let _ = DestroyWindow(hwnd);
-                }
-                _ => {}
+                LRESULT(0)
             }
-            LRESULT(0)
+            WM_TRAY_ICON => {
+                let event = (lparam.0 & 0xFFFF) as u32;
+                if event == WM_LBUTTONDBLCLK {
+                    spawn_self("--ui");
+                } else if event == WM_RBUTTONUP {
+                    show_tray_menu(hwnd);
+                }
+                LRESULT(0)
+            }
+            WM_COMMAND => {
+                let id = wparam.0 & 0xFFFF;
+                match id {
+                    ID_TRAY_SNIP => spawn_self("--ui"),
+                    ID_TRAY_SETTINGS => spawn_self("--settings"),
+                    ID_TRAY_OPEN_CONFIG => open_path_in_shell(&config::config_path()),
+                    ID_TRAY_OPEN_MODELS => {
+                        let cfg = config::load_or_create();
+                        let dir = config::exe_dir().join(&cfg.ocr.models_dir);
+                        let _ = std::fs::create_dir_all(&dir);
+                        open_path_in_shell(&dir);
+                    }
+                    ID_TRAY_RELOAD_HOTKEY => register_configured_hotkey(hwnd),
+                    ID_TRAY_EXIT => {
+                        let _ = DestroyWindow(hwnd);
+                    }
+                    _ => {}
+                }
+                LRESULT(0)
+            }
+            WM_DESTROY => {
+                PostQuitMessage(0);
+                LRESULT(0)
+            }
+            _ => DefWindowProcW(hwnd, msg, wparam, lparam),
         }
-        WM_DESTROY => {
-            PostQuitMessage(0);
-            LRESULT(0)
-        }
-        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
 }
 
 unsafe fn show_tray_menu(hwnd: HWND) {
-    let Ok(menu) = CreatePopupMenu() else {
-        return;
-    };
-    let _ = AppendMenuW(menu, MF_STRING, ID_TRAY_SNIP, w!("Snip Now"));
-    let _ = AppendMenuW(menu, MF_STRING, ID_TRAY_SETTINGS, w!("Settings..."));
-    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-    let _ = AppendMenuW(menu, MF_STRING, ID_TRAY_OPEN_CONFIG, w!("Open config.toml"));
-    let _ = AppendMenuW(menu, MF_STRING, ID_TRAY_OPEN_MODELS, w!("Open models folder"));
-    let _ = AppendMenuW(menu, MF_STRING, ID_TRAY_RELOAD_HOTKEY, w!("Reload Hotkey"));
-    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-    let _ = AppendMenuW(menu, MF_STRING, ID_TRAY_EXIT, w!("Exit SnipMind"));
+    unsafe {
+        let Ok(menu) = CreatePopupMenu() else {
+            return;
+        };
+        let _ = AppendMenuW(menu, MF_STRING, ID_TRAY_SNIP, w!("Snip Now"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_TRAY_SETTINGS, w!("Settings..."));
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        let _ = AppendMenuW(menu, MF_STRING, ID_TRAY_OPEN_CONFIG, w!("Open config.toml"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_TRAY_OPEN_MODELS, w!("Open models folder"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_TRAY_RELOAD_HOTKEY, w!("Reload Hotkey"));
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+        let _ = AppendMenuW(menu, MF_STRING, ID_TRAY_EXIT, w!("Exit SnipMind"));
 
-    let mut pt = POINT::default();
-    let _ = GetCursorPos(&mut pt);
-    let _ = SetForegroundWindow(hwnd);
-    let _ = TrackPopupMenu(
-        menu,
-        TPM_LEFTALIGN | TPM_BOTTOMALIGN,
-        pt.x,
-        pt.y,
-        0,
-        hwnd,
-        None,
-    );
-    let _ = DestroyMenu(menu);
+        let mut pt = POINT::default();
+        let _ = GetCursorPos(&mut pt);
+        let _ = SetForegroundWindow(hwnd);
+        let _ = TrackPopupMenu(
+            menu,
+            TPM_LEFTALIGN | TPM_BOTTOMALIGN,
+            pt.x,
+            pt.y,
+            0,
+            hwnd,
+            None,
+        );
+        let _ = DestroyMenu(menu);
+    }
 }

@@ -230,137 +230,139 @@ unsafe extern "system" fn overlay_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    match msg {
-        WM_ERASEBKGND => LRESULT(1),
-        WM_KEYDOWN => {
-            if wparam.0 as u16 == VK_ESCAPE.0 {
+    unsafe {
+        match msg {
+            WM_ERASEBKGND => LRESULT(1),
+            WM_KEYDOWN => {
+                if wparam.0 as u16 == VK_ESCAPE.0 {
+                    let _ = DestroyWindow(hwnd);
+                }
+                LRESULT(0)
+            }
+            WM_RBUTTONDOWN => {
                 let _ = DestroyWindow(hwnd);
+                LRESULT(0)
             }
-            LRESULT(0)
-        }
-        WM_RBUTTONDOWN => {
-            let _ = DestroyWindow(hwnd);
-            LRESULT(0)
-        }
-        WM_LBUTTONDOWN => {
-            let x = (lparam.0 & 0xFFFF) as i16 as i32;
-            let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
-            if let Some(st) = OVERLAY.lock().unwrap().as_mut() {
-                st.dragging = true;
-                st.start = POINT { x, y };
-                st.current = POINT { x, y };
-            }
-            SetCapture(hwnd);
-            let _ = InvalidateRect(hwnd, None, false);
-            LRESULT(0)
-        }
-        WM_MOUSEMOVE => {
-            let x = (lparam.0 & 0xFFFF) as i16 as i32;
-            let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
-            let mut redraw = false;
-            if let Some(st) = OVERLAY.lock().unwrap().as_mut() {
-                if st.dragging {
+            WM_LBUTTONDOWN => {
+                let x = (lparam.0 & 0xFFFF) as i16 as i32;
+                let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+                if let Some(st) = OVERLAY.lock().unwrap().as_mut() {
+                    st.dragging = true;
+                    st.start = POINT { x, y };
                     st.current = POINT { x, y };
-                    redraw = true;
                 }
-            }
-            if redraw {
+                SetCapture(hwnd);
                 let _ = InvalidateRect(hwnd, None, false);
+                LRESULT(0)
             }
-            LRESULT(0)
-        }
-        WM_LBUTTONUP => {
-            let _ = ReleaseCapture();
-            let x = (lparam.0 & 0xFFFF) as i16 as i32;
-            let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
-            if let Some(st) = OVERLAY.lock().unwrap().as_mut() {
-                if st.dragging {
-                    st.dragging = false;
-                    st.current = POINT { x, y };
-                    st.result_rect = Some(normalized_rect(st.start, st.current));
-                }
-            }
-            let _ = DestroyWindow(hwnd);
-            LRESULT(0)
-        }
-        WM_PAINT => {
-            let mut ps = PAINTSTRUCT::default();
-            let hdc = BeginPaint(hwnd, &mut ps);
-            if let Some(st) = OVERLAY.lock().unwrap().as_ref() {
-                // Double-buffer paint to eliminate flicker
-                let mem_dc = CreateCompatibleDC(hdc);
-                let mem_bmp = CreateCompatibleBitmap(hdc, st.vw, st.vh);
-                let old_mem = SelectObject(mem_dc, HGDIOBJ(mem_bmp.0));
-
-                // Draw dimmed desktop
-                let _ = BitBlt(mem_dc, 0, 0, st.vw, st.vh, st.dim_dc, 0, 0, SRCCOPY);
-
-                if st.dragging {
-                    let rc = normalized_rect(st.start, st.current);
-                    let rw = rc.right - rc.left;
-                    let rh = rc.bottom - rc.top;
-                    if rw > 0 && rh > 0 {
-                        // Reveal crisp un-dimmed region inside selection
-                        let _ = BitBlt(
-                            mem_dc,
-                            rc.left,
-                            rc.top,
-                            rw,
-                            rh,
-                            st.orig_dc,
-                            rc.left,
-                            rc.top,
-                            SRCCOPY,
-                        );
-
-                        // Slate-blue border (#5B8DEF -> BGR 0xEF8D5B)
-                        let pen = CreatePen(PS_SOLID, 2, COLORREF(0x00EF8D5B));
-                        let old_pen = SelectObject(mem_dc, HGDIOBJ(pen.0));
-                        let old_brush = SelectObject(mem_dc, GetStockObject(NULL_BRUSH));
-                        let _ = windows::Win32::Graphics::Gdi::Rectangle(
-                            mem_dc, rc.left, rc.top, rc.right, rc.bottom,
-                        );
-                        let _ = SelectObject(mem_dc, old_brush);
-                        let _ = SelectObject(mem_dc, old_pen);
-                        let _ = DeleteObject(HGDIOBJ(pen.0));
-
-                        // Live W x H pixel badge
-                        let badge_y = if rc.top > 28 { rc.top - 24 } else { rc.bottom + 6 };
-                        let mut badge_rc = RECT {
-                            left: rc.left,
-                            top: badge_y,
-                            right: rc.left + 104,
-                            bottom: badge_y + 20,
-                        };
-                        let bg_brush = CreateSolidBrush(COLORREF(0x00221C18));
-                        FillRect(mem_dc, &badge_rc, bg_brush);
-                        let _ = DeleteObject(HGDIOBJ(bg_brush.0));
-
-                        SetBkMode(mem_dc, TRANSPARENT);
-                        SetTextColor(mem_dc, COLORREF(0x00F2EAE6));
-                        let mut label: Vec<u16> =
-                            format!("{} x {} px", rw, rh).encode_utf16().collect();
-                        DrawTextW(
-                            mem_dc,
-                            &mut label,
-                            &mut badge_rc,
-                            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-                        );
+            WM_MOUSEMOVE => {
+                let x = (lparam.0 & 0xFFFF) as i16 as i32;
+                let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+                let mut redraw = false;
+                if let Some(st) = OVERLAY.lock().unwrap().as_mut() {
+                    if st.dragging {
+                        st.current = POINT { x, y };
+                        redraw = true;
                     }
                 }
-
-                let _ = BitBlt(hdc, 0, 0, st.vw, st.vh, mem_dc, 0, 0, SRCCOPY);
-                let _ = SelectObject(mem_dc, old_mem);
-                let _ = DeleteObject(HGDIOBJ(mem_bmp.0));
-                let _ = DeleteDC(mem_dc);
+                if redraw {
+                    let _ = InvalidateRect(hwnd, None, false);
+                }
+                LRESULT(0)
             }
-            let _ = EndPaint(hwnd, &ps);
-            LRESULT(0)
+            WM_LBUTTONUP => {
+                let _ = ReleaseCapture();
+                let x = (lparam.0 & 0xFFFF) as i16 as i32;
+                let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+                if let Some(st) = OVERLAY.lock().unwrap().as_mut() {
+                    if st.dragging {
+                        st.dragging = false;
+                        st.current = POINT { x, y };
+                        st.result_rect = Some(normalized_rect(st.start, st.current));
+                    }
+                }
+                let _ = DestroyWindow(hwnd);
+                LRESULT(0)
+            }
+            WM_PAINT => {
+                let mut ps = PAINTSTRUCT::default();
+                let hdc = BeginPaint(hwnd, &mut ps);
+                if let Some(st) = OVERLAY.lock().unwrap().as_ref() {
+                    // Double-buffer paint to eliminate flicker
+                    let mem_dc = CreateCompatibleDC(hdc);
+                    let mem_bmp = CreateCompatibleBitmap(hdc, st.vw, st.vh);
+                    let old_mem = SelectObject(mem_dc, HGDIOBJ(mem_bmp.0));
+
+                    // Draw dimmed desktop
+                    let _ = BitBlt(mem_dc, 0, 0, st.vw, st.vh, st.dim_dc, 0, 0, SRCCOPY);
+
+                    if st.dragging {
+                        let rc = normalized_rect(st.start, st.current);
+                        let rw = rc.right - rc.left;
+                        let rh = rc.bottom - rc.top;
+                        if rw > 0 && rh > 0 {
+                            // Reveal crisp un-dimmed region inside selection
+                            let _ = BitBlt(
+                                mem_dc,
+                                rc.left,
+                                rc.top,
+                                rw,
+                                rh,
+                                st.orig_dc,
+                                rc.left,
+                                rc.top,
+                                SRCCOPY,
+                            );
+
+                            // Slate-blue border (#5B8DEF -> BGR 0xEF8D5B)
+                            let pen = CreatePen(PS_SOLID, 2, COLORREF(0x00EF8D5B));
+                            let old_pen = SelectObject(mem_dc, HGDIOBJ(pen.0));
+                            let old_brush = SelectObject(mem_dc, GetStockObject(NULL_BRUSH));
+                            let _ = windows::Win32::Graphics::Gdi::Rectangle(
+                                mem_dc, rc.left, rc.top, rc.right, rc.bottom,
+                            );
+                            let _ = SelectObject(mem_dc, old_brush);
+                            let _ = SelectObject(mem_dc, old_pen);
+                            let _ = DeleteObject(HGDIOBJ(pen.0));
+
+                            // Live W x H pixel badge
+                            let badge_y = if rc.top > 28 { rc.top - 24 } else { rc.bottom + 6 };
+                            let mut badge_rc = RECT {
+                                left: rc.left,
+                                top: badge_y,
+                                right: rc.left + 104,
+                                bottom: badge_y + 20,
+                            };
+                            let bg_brush = CreateSolidBrush(COLORREF(0x00221C18));
+                            FillRect(mem_dc, &badge_rc, bg_brush);
+                            let _ = DeleteObject(HGDIOBJ(bg_brush.0));
+
+                            SetBkMode(mem_dc, TRANSPARENT);
+                            SetTextColor(mem_dc, COLORREF(0x00F2EAE6));
+                            let mut label: Vec<u16> =
+                                format!("{} x {} px", rw, rh).encode_utf16().collect();
+                            DrawTextW(
+                                mem_dc,
+                                &mut label,
+                                &mut badge_rc,
+                                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                            );
+                        }
+                    }
+
+                    let _ = BitBlt(hdc, 0, 0, st.vw, st.vh, mem_dc, 0, 0, SRCCOPY);
+                    let _ = SelectObject(mem_dc, old_mem);
+                    let _ = DeleteObject(HGDIOBJ(mem_bmp.0));
+                    let _ = DeleteDC(mem_dc);
+                }
+                let _ = EndPaint(hwnd, &ps);
+                LRESULT(0)
+            }
+            WM_DESTROY => {
+                PostQuitMessage(0);
+                LRESULT(0)
+            }
+            _ => DefWindowProcW(hwnd, msg, wparam, lparam),
         }
-        WM_DESTROY => {
-            PostQuitMessage(0);
-            LRESULT(0)
-        }
-        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
 }

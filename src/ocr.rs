@@ -1,5 +1,5 @@
 use crate::capture::SnipImage;
-use crate::config::{self, OcrConfig};
+use crate::config;
 use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
 use ort::value::{DynValue, Tensor};
@@ -183,7 +183,7 @@ fn run_worker_inner(start: Instant) -> Result<OcrOutput, String> {
     let total_area = (rgb.w * rgb.h).max(1) as f32;
     let formula_area: f32 = formula_boxes
         .iter()
-        .map(|b| ((b.x2 - b.x1).max(0.0) * (b.y2 - b.y1).max(0.0)))
+        .map(|b| (b.x2 - b.x1).max(0.0) * (b.y2 - b.y1).max(0.0))
         .sum();
 
     if (!has_text && has_mfr) || (has_mfr && formula_boxes.len() == 1 && formula_area / total_area > 0.65) {
@@ -792,7 +792,6 @@ fn extract_dbnet_boxes(
                 continue;
             }
             // DBNet shrinks boxes inward; expand slightly to restore full glyph bounds
-            let bw = (max_x - min_x + 1) as f32;
             let bh = (max_y - min_y + 1) as f32;
             let pad_x = (bh * 0.35).max(3.0);
             let pad_y = (bh * 0.35).max(3.0);

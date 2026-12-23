@@ -664,6 +664,7 @@ unsafe extern "system" fn popup_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    unsafe {
     match msg {
         WM_SIZE => {
             layout_popup_controls(hwnd);
@@ -844,6 +845,7 @@ unsafe extern "system" fn popup_wnd_proc(
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
+    }
 }
 
 // ============================================================================
@@ -870,6 +872,7 @@ unsafe fn draw_vector_logo_badge(
     y: f32,
     size: f32,
 ) {
+    unsafe {
     let tile = D2D1_ROUNDED_RECT {
         rect: D2D_RECT_F {
             left: x,
@@ -918,6 +921,7 @@ unsafe fn draw_vector_logo_badge(
     rt.DrawLine(D2D_POINT_2F { x: sx0, y: sy0 }, D2D_POINT_2F { x: smx, y: smy }, br_text, sw, None);
     rt.DrawLine(D2D_POINT_2F { x: smx, y: smy }, D2D_POINT_2F { x: sx0, y: sy1 }, br_text, sw, None);
     rt.DrawLine(D2D_POINT_2F { x: sx0, y: sy1 }, D2D_POINT_2F { x: sx1, y: sy1 }, br_text, sw, None);
+    }
 }
 
 unsafe extern "system" fn canvas_wnd_proc(
@@ -926,6 +930,7 @@ unsafe extern "system" fn canvas_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    unsafe {
     match msg {
         WM_ERASEBKGND => LRESULT(1),
         WM_MOUSEWHEEL => {
@@ -966,9 +971,11 @@ unsafe extern "system" fn canvas_wnd_proc(
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
+    }
 }
 
 unsafe fn ensure_render_target(st: &mut PopupState, hwnd: HWND) -> Option<ID2D1HwndRenderTarget> {
+    unsafe {
     if let Some(rt) = &st.render_target {
         return Some(rt.clone());
     }
@@ -994,9 +1001,11 @@ unsafe fn ensure_render_target(st: &mut PopupState, hwnd: HWND) -> Option<ID2D1H
     let rt = factory.CreateHwndRenderTarget(&rt_props, &hwnd_props).ok()?;
     st.render_target = Some(rt.clone());
     Some(rt)
+    }
 }
 
 unsafe fn paint_d2d_canvas(hwnd: HWND) {
+    unsafe {
     let mut guard = POPUP.lock().unwrap();
     let Some(st) = guard.as_mut() else {
         return;
@@ -1088,7 +1097,8 @@ unsafe fn paint_d2d_canvas(hwnd: HWND) {
     st.code_copy_boxes.clear();
 
     rt.BeginDraw();
-    rt.Clear(Some(&rgba(20, 22, 26, 1.0)));
+    let clear_color = rgba(20, 22, 26, 1.0);
+    rt.Clear(Some(&clear_color as *const _));
 
     let mut y = pad - st.scroll_y;
     let start_y = y;
@@ -1394,6 +1404,7 @@ unsafe fn paint_d2d_canvas(hwnd: HWND) {
     if rt.EndDraw(None, None).is_err() {
         st.render_target = None;
     }
+    }
 }
 
 fn flatten_spans_to_text(spans: &[InlineSpan]) -> String {
@@ -1424,6 +1435,7 @@ unsafe fn draw_inline_spans(
     max_w: f32,
     base_fs: f32,
 ) -> f32 {
+    unsafe {
     let has_complex = spans
         .iter()
         .any(|s| matches!(s, InlineSpan::InlineComplexMath(_)));
@@ -1504,7 +1516,7 @@ unsafe fn draw_inline_spans(
             InlineSpan::InlineComplexMath(latex) => {
                 if !text_buf.is_empty() {
                     cy += draw_inline_spans(
-                        rt, &dwrite, fmt, math_ts, br_text, br_accent, &text_buf, x, cy, max_w,
+                        rt, dwrite, fmt, math_ts, br_text, br_accent, &text_buf, x, cy, max_w,
                         base_fs,
                     ) + 4.0;
                     text_buf.clear();
@@ -1527,10 +1539,11 @@ unsafe fn draw_inline_spans(
     }
     if !text_buf.is_empty() {
         cy += draw_inline_spans(
-            rt, &dwrite, fmt, math_ts, br_text, br_accent, &text_buf, x, cy, max_w, base_fs,
+            rt, dwrite, fmt, math_ts, br_text, br_accent, &text_buf, x, cy, max_w, base_fs,
         );
     }
     cy - y
+    }
 }
 
 unsafe fn draw_wrapped_text(
@@ -1543,6 +1556,7 @@ unsafe fn draw_wrapped_text(
     y: f32,
     max_w: f32,
 ) -> f32 {
+    unsafe {
     let wide: Vec<u16> = text.encode_utf16().collect();
     if let Ok(layout) = dwrite.CreateTextLayout(&wide, fmt, max_w, 4000.0) {
         rt.DrawTextLayout(
@@ -1557,6 +1571,7 @@ unsafe fn draw_wrapped_text(
         }
     }
     18.0
+    }
 }
 
 unsafe fn measure_wrapped_text(
@@ -1565,6 +1580,7 @@ unsafe fn measure_wrapped_text(
     text: &str,
     max_w: f32,
 ) -> f32 {
+    unsafe {
     let wide: Vec<u16> = text.encode_utf16().collect();
     if let Ok(layout) = dwrite.CreateTextLayout(&wide, fmt, max_w, 4000.0) {
         let mut m = DWRITE_TEXT_METRICS::default();
@@ -1573,6 +1589,7 @@ unsafe fn measure_wrapped_text(
         }
     }
     18.0
+    }
 }
 
 unsafe fn draw_single_span(
@@ -1584,6 +1601,7 @@ unsafe fn draw_single_span(
     x: f32,
     y: f32,
 ) -> f32 {
+    unsafe {
     let wide: Vec<u16> = text.encode_utf16().collect();
     if let Ok(layout) = dwrite.CreateTextLayout(&wide, fmt, 4000.0, 40.0) {
         rt.DrawTextLayout(
@@ -1598,6 +1616,7 @@ unsafe fn draw_single_span(
         }
     }
     0.0
+    }
 }
 
 // ============================================================================
@@ -1813,6 +1832,7 @@ unsafe extern "system" fn settings_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    unsafe {
     match msg {
         WM_COMMAND => {
             let id = wparam.0 & 0xFFFF;
@@ -1863,5 +1883,6 @@ unsafe extern "system" fn settings_wnd_proc(
             LRESULT(0)
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
     }
 }

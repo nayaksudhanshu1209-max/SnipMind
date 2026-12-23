@@ -17,7 +17,9 @@ ort = { version = "2.0.0-rc.15", default-features = false, features = ["load-dyn
 
 # Native Win32 + Direct2D + DirectWrite bindings
 windows = { version = "0.58", features = [
+    "Foundation_Numerics",
     "Win32_Foundation",
+    "Win32_Security",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Direct2D",
     "Win32_Graphics_Direct2D_Common",
