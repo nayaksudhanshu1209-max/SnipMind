@@ -450,7 +450,7 @@ fn preprocess_snip(bgra: &[u8], w: usize, h: usize, auto_invert_dark: bool) -> R
 struct FormulaBox {
     x1: f32,
     y1: f32,
-    _x2: f32,
+    x2: f32,
     y2: f32,
     score: f32,
     is_block: bool,
