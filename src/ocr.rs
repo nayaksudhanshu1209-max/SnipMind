@@ -226,7 +226,7 @@ fn run_worker_inner(start: Instant) -> Result<OcrOutput, String> {
                     regions.push(LayoutBlock {
                         x1: fbox.x1,
                         y1: fbox.y1,
-                        x2: fbox.x2,
+                        _x2: fbox.x2,
                         y2: fbox.y2,
                         text,
                         is_block_math: fbox.is_block,
@@ -261,7 +261,7 @@ fn run_worker_inner(start: Instant) -> Result<OcrOutput, String> {
             regions.push(LayoutBlock {
                 x1: 0.0,
                 y1: 0.0,
-                x2: rgb.w as f32,
+                _x2: rgb.w as f32,
                 y2: rgb.h as f32,
                 text: format!("$$\n{}\n$$", norm),
                 is_block_math: true,
@@ -450,7 +450,7 @@ fn preprocess_snip(bgra: &[u8], w: usize, h: usize, auto_invert_dark: bool) -> R
 struct FormulaBox {
     x1: f32,
     y1: f32,
-    x2: f32,
+    _x2: f32,
     y2: f32,
     score: f32,
     is_block: bool,
@@ -464,7 +464,7 @@ fn detect_formulas_mfd(
 ) -> Result<Vec<FormulaBox>, String> {
     let mut session = Session::builder(env)
         .map_err(|e| format!("MFD builder error: {e}"))?
-        .with_optimization_level(GraphOptimizationLevel::Level3)
+        .with_optimization_level(GraphOptimizationLevel::All)
         .map_err(|e| format!("MFD opt error: {e}"))?
         .with_intra_threads(threads)
         .map_err(|e| format!("MFD thread error: {e}"))?
@@ -582,7 +582,7 @@ fn nms_boxes(mut boxes: Vec<FormulaBox>, iou_thresh: f32) -> Vec<FormulaBox> {
 struct LayoutBlock {
     x1: f32,
     y1: f32,
-    x2: f32,
+    _x2: f32,
     y2: f32,
     text: String,
     is_block_math: bool,
@@ -599,7 +599,7 @@ fn run_ppocr_mobile(
     let dict = load_ppocr_dict(dict_path)?;
     let mut det_sess = Session::builder(env)
         .map_err(|e| format!("PP-OCR det builder error: {e}"))?
-        .with_optimization_level(GraphOptimizationLevel::Level3)
+        .with_optimization_level(GraphOptimizationLevel::All)
         .map_err(|e| format!("PP-OCR det opt error: {e}"))?
         .with_intra_threads(threads)
         .map_err(|e| format!("PP-OCR det thread error: {e}"))?
@@ -652,7 +652,7 @@ fn run_ppocr_mobile(
 
     let mut rec_sess = Session::builder(env)
         .map_err(|e| format!("PP-OCR rec builder error: {e}"))?
-        .with_optimization_level(GraphOptimizationLevel::Level3)
+        .with_optimization_level(GraphOptimizationLevel::All)
         .map_err(|e| format!("PP-OCR rec opt error: {e}"))?
         .with_intra_threads(threads)
         .map_err(|e| format!("PP-OCR rec thread error: {e}"))?
@@ -696,7 +696,7 @@ fn run_ppocr_mobile(
                 results.push(LayoutBlock {
                     x1: x1 as f32,
                     y1: y1 as f32,
-                    x2: x2 as f32,
+                    _x2: x2 as f32,
                     y2: y2 as f32,
                     text,
                     is_block_math: false,
@@ -851,7 +851,7 @@ impl MfrEngine {
 
         let encoder = Session::builder(env)
             .map_err(|e| format!("MFR encoder builder: {e}"))?
-            .with_optimization_level(GraphOptimizationLevel::Level3)
+            .with_optimization_level(GraphOptimizationLevel::All)
             .map_err(|e| format!("MFR encoder opt: {e}"))?
             .with_intra_threads(threads)
             .map_err(|e| format!("MFR encoder threads: {e}"))?
@@ -860,7 +860,7 @@ impl MfrEngine {
 
         let decoder = Session::builder(env)
             .map_err(|e| format!("MFR decoder builder: {e}"))?
-            .with_optimization_level(GraphOptimizationLevel::Level3)
+            .with_optimization_level(GraphOptimizationLevel::All)
             .map_err(|e| format!("MFR decoder opt: {e}"))?
             .with_intra_threads(threads)
             .map_err(|e| format!("MFR decoder threads: {e}"))?
