@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use ureq::tls::{TlsConfig, TlsProvider};
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::Agent;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,7 +42,8 @@ fn build_agent() -> Agent {
         .timeout_recv_body(Some(Duration::from_secs(120)))
         .tls_config(
             TlsConfig::builder()
-                .provider(TlsProvider::NativeTls) // Uses Windows Schannel directly
+                .provider(TlsProvider::NativeTls) // Uses Windows Schannel
+                .root_certs(RootCerts::PlatformVerifier) // Uses Windows OS root certificate store
                 .build(),
         )
         .build()
